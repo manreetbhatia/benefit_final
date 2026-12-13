@@ -140,19 +140,19 @@
       "coverage_window_days": 90,
       "coverage_window_basis": "purchase_date",
       "delay_threshold_hours": null,
-      "max_coverage_amount": 10000,
+      "max_coverage_amount": 1000,
       "max_coverage_amount_currency": "USD",
       "max_annual_amount": 50000,
       "max_claims_per_period": null,
       "eligible_categories": ["electronics", "appliances", "clothing", "jewelry", "household_goods"],
       "required_evidence": ["original_receipt", "card_statement", "police_report_if_theft"],
       "exclusions": ["motor_vehicles", "animals", "plants", "antiques", "used_or_pre_owned_items"],
-      "claim_filing_deadline_days": 60,
+      "claim_filing_deadline_days": 180,
       "payment_requirement": "any_amount_on_card",
       "source": {
-        "document_title": "Citi Strata Premier Card — Damage and Theft (Purchase) Protection",
-        "url": "https://wallethub.com/answers/cc/citi-strata-premier-purchase-protection-1000410-2140813284/",
-        "retrieved_note": "90-day window, $10,000/incident, $50,000/year figures consistent across NerdWallet, WalletHub and Bankrate. NOTE: sources conflict on the claim submission deadline — WalletHub cites 180 days, a separate benefits-administrator summary cites 60 days; 60 days used here as the more conservative/operational figure. Flag this discrepancy explicitly in the report as an example of real-world T&C ambiguity the RAG system must handle."
+        "document_title": "Citi Guide to Protection Benefits — Damage & Theft Purchase Protection",
+        "url": "https://cardright.com/wp-content/uploads/2026/05/citi-cards-benefit-guide.pdf",
+        "retrieved_note": "Taken from the ingested Citi PDF: 90-day window, $1,000 per incident, $50,000 per year, documents due within 180 days of the incident."
       }
     },
     {

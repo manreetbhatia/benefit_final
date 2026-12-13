@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "BenefitScope",
+    "slug": "benefitscope",
+    "backgroundColor": "#0B1220",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "ios": {
+      "supportsTablet": true,
+      "infoPlist": {
+        "NSCameraUsageDescription": "Take a photo of something you want to buy.",
+        "NSPhotoLibraryUsageDescription": "Choose a screenshot or photo of something you want to buy.",
+        "NSMicrophoneUsageDescription": "Describe the product you want to buy so we can compare cards."
+      }
+    },
+    "android": {
+      "permissions": [
+        "CAMERA",
+        "RECORD_AUDIO",
+        "READ_MEDIA_IMAGES",
+        "READ_EXTERNAL_STORAGE"
+      ],
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1220",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-secure-store",
+      "expo-font",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Take a photo of something you want to buy.",
+          "photosPermission": "Choose a screenshot or photo of something you want to buy."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Describe the product you want to buy so we can compare cards."
+        }
+      ]
+    ]
+  }
+}

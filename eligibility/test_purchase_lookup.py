@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
-from eligibility.purchase_lookup import lookup_purchase, parse_purchase_prompt
+from eligibility.purchase_lookup import lookup_purchase, parse_purchase_prompt, query_kind
 from retriever import PolicyRetriever
 
 
@@ -32,6 +32,25 @@ class PurchaseLookupTests(unittest.TestCase):
         self.assertIn("sony tv", parsed["item"])
         self.assertIsNone(parsed["amount"])
 
+    def test_smartphone_is_a_purchase_and_searches_guides(self) -> None:
+        parsed = parse_purchase_prompt("smartphone")
+        self.assertEqual(parsed["category"], "electronics")
+        self.assertEqual(query_kind("smartphone", parsed), "purchase")
+        result = lookup_purchase("smartphone", RETRIEVER, issuer="Chase", card_name="Sapphire Preferred")
+        self.assertTrue(result["relevant"])
+        self.assertGreater(len(result["purchase_protection"]), 0)
+
+    def test_kind_override_searches_guides_when_the_name_is_unfamiliar(self) -> None:
+        result = lookup_purchase(
+            "gadget",
+            RETRIEVER,
+            issuer="Chase",
+            card_name="Sapphire Preferred",
+            category="electronics",
+        )
+        self.assertTrue(result["relevant"])
+        self.assertGreater(len(result["purchase_protection"]), 0)
+
     def test_tv_and_flight_cite_different_pages(self) -> None:
         tv = lookup_purchase(PROMPT, RETRIEVER, issuer="Chase")
         flight = lookup_purchase(FLIGHT, RETRIEVER, issuer="Chase")
@@ -57,6 +76,79 @@ class PurchaseLookupTests(unittest.TestCase):
         result = lookup_purchase(PROMPT, RETRIEVER)
         self.assertEqual(result["next_purchase_offer"], [])
         self.assertNotIn("discount_percent", result)
+
+    def test_unrelated_text_does_not_return_policy_pages(self) -> None:
+        result = lookup_purchase("i am playing cricket today", RETRIEVER, issuer="Chase")
+        self.assertFalse(result["relevant"])
+        self.assertEqual(result["purchase_protection"], [])
+        self.assertEqual(result["return_protection"], [])
+        self.assertEqual(result["other_pages"], [])
+        self.assertIn("does not describe a purchase", result["message"])
+
+    def test_random_text_does_not_return_return_protection(self) -> None:
+        result = lookup_purchase(
+            "i am playing cricket today",
+            RETRIEVER,
+            issuer="American Express",
+            card_name="Platinum",
+        )
+        self.assertEqual(result["return_protection"], [])
+        self.assertEqual(result["purchase_protection"], [])
+
+    def test_sapphire_preferred_return_section_cites_the_guide_benefit_list(self) -> None:
+        result = lookup_purchase(
+            PROMPT,
+            RETRIEVER,
+            issuer="Chase",
+            card_name="Sapphire Preferred",
+        )
+        self.assertEqual(result["return_protection"], [])
+        self.assertTrue(result["return_protection_context"])
+        quote = result["return_protection_context"][0]["quote"].lower()
+        self.assertIn("purchase protection", quote)
+        self.assertNotIn("return protection", quote)
+        self.assertTrue(result["next_purchase_context"])
+        self.assertEqual(result["next_purchase_offer"], [])
+        self.assertIn("120", result["next_purchase_context"][0]["quote"])
+
+    def test_platinum_return_protection_quotes_the_return_guide(self) -> None:
+        result = lookup_purchase(
+            PROMPT,
+            RETRIEVER,
+            issuer="American Express",
+            card_name="Platinum",
+        )
+        self.assertTrue(result["return_protection"])
+        quote = result["return_protection"][0]["quote"].lower()
+        self.assertIn("return protection", quote)
+        self.assertIn("90", quote)
+        self.assertTrue(result["next_purchase_context"] or result["next_purchase_offer"])
+
+    def test_tv_purchase_quotes_the_selected_card_rule(self) -> None:
+        result = lookup_purchase(
+            PROMPT,
+            RETRIEVER,
+            issuer="Chase",
+            card_name="Sapphire Preferred",
+        )
+        self.assertTrue(result["relevant"])
+        hit = result["purchase_protection"][0]
+        self.assertEqual(hit["card_name"], "Sapphire Preferred")
+        self.assertIn("120", hit["quote"])
+        self.assertTrue(hit["facts"])
+        self.assertEqual(result["return_protection"], [])
+
+    def test_sapphire_reserve_return_page_states_the_return_rule(self) -> None:
+        result = lookup_purchase(
+            PROMPT,
+            RETRIEVER,
+            issuer="Chase",
+            card_name="Sapphire Reserve",
+        )
+        self.assertTrue(result["return_protection"])
+        quote = result["return_protection"][0]["quote"].lower()
+        self.assertIn("return", quote)
+        self.assertTrue("90" in quote or "ninety" in quote)
 
     def test_card_filter_changes_the_cited_issuer(self) -> None:
         chase = lookup_purchase(PROMPT, RETRIEVER, issuer="Chase", card_name="Sapphire Preferred")

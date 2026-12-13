@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import math
 import re
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger("uvicorn.error")
 
 
 TOKEN_RE = re.compile(r"[a-z0-9]+")
@@ -62,15 +65,32 @@ class PolicyRetriever:
         top_k: int = 5,
         issuer: str | None = None,
         benefit_type: str | None = None,
+        card_name: str | None = None,
     ) -> list[dict[str, Any]]:
         candidates = [
             (index, chunk)
             for index, chunk in enumerate(self.chunks)
             if (issuer is None or chunk["issuer"].lower() == issuer.lower())
             and (benefit_type is None or chunk["benefit_type"] == benefit_type)
+            and (card_name is None or chunk["card_name"].lower() == card_name.lower())
         ]
         if not candidates:
+            logger.info(
+                "RAG called: 0 candidate chunks query=%r issuer=%s card_name=%s benefit_type=%s",
+                query[:160],
+                issuer,
+                card_name,
+                benefit_type,
+            )
             return []
+        logger.info(
+            "RAG called: %s candidate chunks query=%r issuer=%s card_name=%s benefit_type=%s",
+            len(candidates),
+            query[:160],
+            issuer,
+            card_name,
+            benefit_type,
+        )
         query_tokens = tokenize(query)
         query_vector = tfidf_vectors(
             [query_tokens]
@@ -81,7 +101,10 @@ class PolicyRetriever:
             key=lambda item: item[0],
             reverse=True,
         )
-        return [{**chunk, "score": round(float(score), 4)} for score, chunk in ranked[:top_k]]
+        hits = [{**chunk, "score": round(float(score), 4)} for score, chunk in ranked[:top_k]]
+        preview = [(hit.get("filename"), hit.get("page"), hit.get("score")) for hit in hits[:3]]
+        logger.info("RAG hits=%s top=%s", len(hits), preview)
+        return hits
 
 
 def main() -> None:

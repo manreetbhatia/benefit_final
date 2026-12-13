@@ -44,9 +44,9 @@ def gather_evidence(
         query,
         top_k=top_k,
         issuer=transaction["issuer"],
+        card_name=transaction["card_name"],
         benefit_type=benefit["benefit_type"],
     )
-    typed = [chunk for chunk in typed if chunk["card_name"] == transaction["card_name"]]
     selected: list[dict[str, Any]] = []
     seen: set[str] = set()
 
@@ -66,10 +66,14 @@ def gather_evidence(
                 add(chunk, hit.get("score", 0.0))
 
     if not selected:
-        fallback = retriever.search(query, top_k=top_k, issuer=transaction["issuer"])
+        fallback = retriever.search(
+            query,
+            top_k=top_k,
+            issuer=transaction["issuer"],
+            card_name=transaction["card_name"],
+        )
         for hit in fallback:
-            if hit["card_name"] == transaction["card_name"]:
-                add(hit)
+            add(hit)
     return selected[:6]
 
 

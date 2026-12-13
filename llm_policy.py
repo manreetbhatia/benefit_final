@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -29,18 +30,41 @@ OUTPUT_DEFAULTS: dict[str, object] = {
 
 
 def load_api_key(path: Path) -> str:
-    """Read either KEY=value dotenv format or a raw key from api.env."""
-    lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]
-    for line in lines:
-        if not line or line.startswith("#"):
+    """Read GROQ_API_KEY from the environment, then .env / api.env (KEY=value or a raw gsk_ key)."""
+    for name in ("GROQ_API_KEY", "GROK_API_KEY", "API_KEY"):
+        value = os.environ.get(name, "").strip().strip('"').strip("'")
+        if value:
+            return value
+    candidates = [path]
+    for extra in (path.parent / ".env", path.parent / "api.env"):
+        if extra not in candidates:
+            candidates.append(extra)
+    for candidate in candidates:
+        key = _key_from_file(candidate)
+        if key:
+            return key
+    raise ValueError(
+        f"No Groq API key found. Put GROQ_API_KEY=gsk_... in {path.parent / '.env'} "
+        f"or {path.parent / 'api.env'}, then save the file."
+    )
+
+
+def _key_from_file(path: Path) -> str | None:
+    if not path.exists():
+        return None
+    for line in path.read_text(encoding="utf-8").splitlines():
+        text = line.strip()
+        if not text or text.startswith("#"):
             continue
-        if "=" in line:
-            name, value = line.split("=", 1)
-            if name.strip() in {"GROQ_API_KEY", "API_KEY"}:
-                return value.strip().strip('"').strip("'")
-        elif line.startswith("gsk_"):
-            return line
-    raise ValueError(f"No Groq API key found in {path}")
+        if "=" in text:
+            name, value = text.split("=", 1)
+            if name.strip() in {"GROQ_API_KEY", "GROK_API_KEY", "API_KEY"}:
+                key = value.strip().strip('"').strip("'")
+                if key:
+                    return key
+        elif text.startswith("gsk_"):
+            return text
+    return None
 
 
 def build_prompt(question: str, evidence: list[dict[str, object]]) -> str:

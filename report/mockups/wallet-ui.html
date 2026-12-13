@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BenefitScope — night wallet mockups</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --navy: #0b1220;
+      --pearl: #f3f1ec;
+      --mint: #2ee6a6;
+      --muted: #8b95a7;
+      --line: #1e2a3d;
+      --panel: #121a2a;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Sora, system-ui, sans-serif;
+      background: #060910;
+      color: var(--pearl);
+      padding: 32px 24px 64px;
+    }
+    h1 { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+    .lead { color: var(--muted); max-width: 720px; line-height: 1.5; margin-bottom: 28px; }
+    .row { display: flex; flex-wrap: wrap; gap: 28px; }
+    .phone {
+      width: 390px;
+      min-height: 760px;
+      background: var(--navy);
+      border-radius: 28px;
+      overflow: hidden;
+      box-shadow: 0 30px 80px rgba(0,0,0,.45);
+      border: 1px solid var(--line);
+    }
+    .caption { color: var(--muted); font-size: 13px; margin: 10px 0 0; }
+    header { padding: 22px 20px 12px; }
+    .brand { font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); display: flex; justify-content: space-between; }
+    .brand a { color: var(--pearl); }
+    h2 { margin: 12px 0 0; font-size: 28px; line-height: 1.15; font-weight: 600; }
+    nav { display: flex; gap: 16px; padding: 0 20px 12px; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+    nav .on { color: var(--pearl); border-bottom: 2px solid var(--mint); padding-bottom: 10px; }
+    .body { padding: 16px 20px 28px; }
+    .strip { background: var(--panel); border-radius: 16px; padding: 12px; }
+    .field { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 8px; }
+    .value { font-size: 15px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .go { margin-top: 12px; width: 100%; background: var(--mint); color: #062016; border: 0; border-radius: 999px; padding: 12px; font-weight: 600; font-family: inherit; }
+    .use { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--mint); margin: 18px 0 8px; }
+    .plastic {
+      border-radius: 18px; padding: 16px 18px; min-height: 110px;
+      background: linear-gradient(145deg, #1a4b8c, #0d2a55);
+      box-shadow: 0 0 0 1px rgba(46,230,166,.35), 0 12px 40px rgba(46,230,166,.12);
+    }
+    .plastic.amex { background: linear-gradient(145deg, #3a3a3a, #1a1a1a); box-shadow: none; opacity: .85; }
+    .plastic.citi { background: linear-gradient(145deg, #0a4a8a, #062a50); box-shadow: none; opacity: .85; }
+    .plastic.cap { background: linear-gradient(145deg, #222, #0a0a0a); box-shadow: none; opacity: .85; }
+    .plastic.out { filter: grayscale(.4); opacity: .45; }
+    .issuer { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: rgba(243,241,236,.7); }
+    .cname { font-size: 20px; margin-top: 6px; }
+    .chips { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+    .chip { background: rgba(0,0,0,.28); border-radius: 999px; padding: 4px 10px; font-size: 12px; }
+    .rank { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+    .rank b { color: var(--pearl); font-weight: 500; }
+    .add { width: 100%; background: var(--panel); color: var(--pearl); border: 1px dashed var(--line); border-radius: 14px; padding: 14px; font-family: inherit; font-size: 15px; }
+    .receipt { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+    .day { font-size: 26px; color: var(--mint); line-height: 1; }
+    .mon { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+    .wallet { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .tiny { min-height: 128px; }
+  </style>
+</head>
+<body>
+  <h1>Night wallet mockups</h1>
+  <p class="lead">Static preview of Compare, Purchases, and My cards. Same features as the app. Open this file in a browser. The Expo screens follow this look.</p>
+  <div class="row">
+    <div>
+      <div class="phone">
+        <header>
+          <div class="brand"><span>BenefitScope</span><span>Ravi · Log out</span></div>
+          <h2>Which card for this buy?</h2>
+        </header>
+        <nav><span class="on">Compare</span><span>Purchases</span><span>My cards</span><span>Rules</span></nav>
+        <div class="body">
+          <div class="strip">
+            <div class="field">What do you want to buy</div>
+            <div class="value">i want to buy a sony tv 65 inches</div>
+            <div class="field">Kind · Price</div>
+            <div class="value">Use the sentence · $200</div>
+            <button class="go">Compare cards</button>
+          </div>
+          <div class="use">Use this</div>
+          <div class="plastic">
+            <div class="issuer">Chase</div>
+            <div class="cname">Sapphire Preferred</div>
+            <div class="chips"><span class="chip">120 days</span><span class="chip">$500 cap</span></div>
+          </div>
+          <div class="rank"><span>2 <b>Capital One Venture X</b></span><span>90d · $10k</span></div>
+          <div class="rank"><span>3 <b>Amex Platinum</b></span><span>90d · $10k</span></div>
+          <div class="rank"><span>4 <b>Citi Strata Premier</b></span><span>no return</span></div>
+        </div>
+      </div>
+      <p class="caption">Compare — winner card + ranked list</p>
+    </div>
+    <div>
+      <div class="phone">
+        <header>
+          <div class="brand"><span>BenefitScope</span><span>Ravi · Log out</span></div>
+          <h2>Your purchases</h2>
+        </header>
+        <nav><span>Compare</span><span class="on">Purchases</span><span>My cards</span><span>Rules</span></nav>
+        <div class="body">
+          <div class="field" style="margin-top:0">1 purchase · all cards · newest</div>
+          <button class="add">+ Add a purchase</button>
+          <div class="receipt">
+            <div><div class="day">13</div><div class="mon">Dec</div></div>
+            <div>
+              <div style="font-size:17px;font-weight:500">Sony TV 65 inches</div>
+              <div style="color:var(--muted);font-size:13px;margin-top:4px">Chase Sapphire Preferred</div>
+              <div style="color:var(--muted);font-size:13px">xyz store · $200</div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">Purchases — list first, add is a button</p>
+    </div>
+    <div>
+      <div class="phone">
+        <header>
+          <div class="brand"><span>BenefitScope</span><span>Ravi · Log out</span></div>
+          <h2>Your wallet</h2>
+        </header>
+        <nav><span>Compare</span><span>Purchases</span><span class="on">My cards</span><span>Rules</span></nav>
+        <div class="body">
+          <p style="color:var(--muted);font-size:14px;margin:0 0 14px">3 of 4 in play. The comparison only uses these.</p>
+          <div class="wallet">
+            <div class="plastic tiny"><div class="issuer">Chase</div><div class="cname">Sapphire</div><div class="chips"><span class="chip">In play</span></div></div>
+            <div class="plastic amex tiny out"><div class="issuer">Amex</div><div class="cname">Platinum</div><div class="chips"><span class="chip">Left out</span></div></div>
+            <div class="plastic citi tiny"><div class="issuer">Citi</div><div class="cname">Strata</div><div class="chips"><span class="chip">In play</span></div></div>
+            <div class="plastic cap tiny"><div class="issuer">Capital One</div><div class="cname">Venture X</div><div class="chips"><span class="chip">In play</span></div></div>
+          </div>
+        </div>
+      </div>
+      <p class="caption">My cards — plastic wallet, tap to leave out</p>
+    </div>
+  </div>
+</body>
+</html>

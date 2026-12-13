@@ -38,11 +38,15 @@ def published_facts(benefit: dict[str, Any]) -> list[tuple[str, str]]:
 
 def fact_present(kind: str, fact: str, text: str) -> bool:
     if kind == "delay":
-        return re.search(rf"(?<!\d){re.escape(fact)}\s*-?\s*hours?\b", text, flags=re.IGNORECASE) is not None
+        return (
+            re.search(rf"\({re.escape(fact)}\)\s*hours?\b", text, flags=re.IGNORECASE) is not None
+            or re.search(rf"(?<!\d){re.escape(fact)}\s*\)?\s*-?\s*hours?\b", text, flags=re.IGNORECASE) is not None
+        )
     if kind == "amount":
         compact = fact.replace(",", "")
         return (
-            re.search(rf"(?<!\d){re.escape(fact)}(?!\d)", text) is not None
+            re.search(rf"\$\s*{re.escape(compact)}(?:\.00)?", text) is not None
+            or re.search(rf"(?<!\d){re.escape(fact)}(?!\d)", text) is not None
             or re.search(rf"(?<!\d){re.escape(compact)}(?!\d)", text) is not None
         )
     return re.search(rf"(?<!\d){re.escape(fact)}(?!\d)", text) is not None
@@ -73,9 +77,9 @@ def retrieval_report(retriever: PolicyRetriever, benefits: list[dict[str, Any]])
             f"what does {benefit['benefit_type'].replace('_', ' ')} cover and exclude",
             top_k=4,
             issuer=benefit["issuer"],
+            card_name=benefit["card_name"],
             benefit_type=benefit["benefit_type"],
         )
-        strict = [chunk for chunk in strict if chunk["card_name"] == benefit["card_name"]]
         expanded = gather_evidence(retriever, transaction, benefit)
         strict_relevant = sum(
             1
@@ -249,7 +253,7 @@ def render_markdown(retrieval: dict[str, Any], eligibility: dict[str, Any] | Non
         lines.append("")
     lines.extend(
         [
-            "The chunker only labels a page when the benefit heading sits on its own line. Exclusions on the following page stay tagged `general`, and some benefits (notably American Express trip delay, which is not in the downloaded purchase/return PDFs) have no tagged page at all.",
+            "A miss here means the ingested PDF for that card does not contain that benefit. Chase Sapphire Preferred's guide has purchase protection and trip delay, not return protection. The Citi guide has Damage & Theft Purchase Protection, not trip delay.",
             "",
         ]
     )

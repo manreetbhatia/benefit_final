@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import importlib
 import json
+import re
 import sys
 from datetime import date
 from html import escape
@@ -17,8 +19,13 @@ if str(ROOT) not in sys.path:
 
 from accounts.store import AccountStore, available_cards, card_label, parse_card_label  # noqa: E402
 from claims.placeholders import EVIDENCE_BY_BENEFIT, EVIDENCE_LABELS  # noqa: E402
+from eligibility.compare_cards import compare_cards, money  # noqa: E402
 from eligibility.prefilter import prefilter  # noqa: E402
-from eligibility.purchase_lookup import lookup_purchase  # noqa: E402
+import eligibility.purchase_lookup as purchase_lookup  # noqa: E402
+
+purchase_lookup = importlib.reload(purchase_lookup)
+guide_benefit_pages = purchase_lookup.guide_benefit_pages
+lookup_purchase = purchase_lookup.lookup_purchase
 from eligibility.reasoner import DEFAULT_MODEL, reason  # noqa: E402
 from eligibility.rules import load_benefits  # noqa: E402
 from llm_policy import load_api_key  # noqa: E402
@@ -222,9 +229,12 @@ def show_guide_hit(hit: dict) -> None:
     title = hit["document_title"]
     page = hit["page"]
     label = f"{hit['issuer']} {hit['card_name']}. {title}, page {page}"
+    facts = [fact for fact in (hit.get("facts") or []) if fact]
+    if facts:
+        show_facts(facts)
     st.html(
         f'<p class="passage">{escape(hit["quote"])}</p>'
-        f'<p class="citation">{external_link(f"{hit["source_url"]}#page={page}", label)}</p>'
+        f'<p class="citation">{external_link(hit["source_url"] + "#page=" + str(page), label)}</p>'
     )
 
 
@@ -237,45 +247,77 @@ def show_guide_group(title: str, hits: list[dict], empty: str) -> None:
         show_guide_hit(hit)
 
 
-def lookup_for_cards(prompt: str, retriever: PolicyRetriever, cards: list[tuple[str, str]]) -> dict:
-    """Search each of this person's cards and keep the strongest guide hits."""
-    if len(cards) == 1:
-        issuer, card_name = cards[0]
-        return lookup_purchase(prompt, retriever, issuer=issuer, card_name=card_name)
-    merged = None
-    for issuer, card_name in cards:
-        result = lookup_purchase(prompt, retriever, issuer=issuer, card_name=card_name)
-        if merged is None:
-            merged = result
+def glance_rows(result: dict, travel: bool) -> list[dict]:
+    """One short row per benefit: whether the card's guide states it, and its key numbers."""
+    if travel:
+        wanted = [("Trip delay", result.get("trip_delay") or [], "Not in this card's guide")]
+    else:
+        wanted = [
+            ("Purchase protection", result["purchase_protection"], "Not in this card's guide"),
+            ("Return protection", result["return_protection"], "Not in this card's guide"),
+            ("Next-purchase discount", result["next_purchase_offer"], "No discount stated in the guide"),
+        ]
+    rows = []
+    for name, hits, missing in wanted:
+        hit = hits[0] if hits else None
+        if hit is None:
+            rows.append({"name": name, "has": False, "detail": missing, "hit": None})
             continue
-        for key in ("purchase_protection", "return_protection", "next_purchase_offer", "other_pages"):
-            combined = merged[key] + result[key]
-            combined.sort(key=lambda hit: hit["score"], reverse=True)
-            limit = 4 if key == "other_pages" else 1
-            kept = []
-            seen = set()
-            for hit in combined:
-                marker = (hit["filename"], hit["page"], hit["benefit_type"])
-                if marker in seen:
-                    continue
-                seen.add(marker)
-                kept.append(hit)
-                if len(kept) >= limit:
-                    break
-            merged[key] = kept
-    return merged
+        points = hit.get("summary") or [fact[:100] for fact in (hit.get("facts") or [])[:1]]
+        rows.append({"name": name, "has": True, "detail": " · ".join(points) or "Stated in the guide", "hit": hit})
+    return rows
+
+
+def show_card_glance(label: str, rows: list[dict]) -> None:
+    items = []
+    for row in rows:
+        kind = "yes" if row["has"] else "no"
+        mark = "✓" if row["has"] else "✗"
+        page = ""
+        hit = row["hit"]
+        if hit:
+            page = " " + external_link(f"{hit['source_url']}#page={hit['page']}", f"p. {hit['page']}")
+        items.append(
+            f'<li class="glance-{kind}"><span class="glance-mark">{mark}</span>'
+            f'<span class="glance-name">{escape(row["name"])}</span>'
+            f'<span class="glance-detail">{escape(row["detail"])}{page}</span></li>'
+        )
+    st.html(
+        f'<div class="glance"><p class="glance-card">{escape(label)}</p>'
+        f'<ul class="glance-list">{"".join(items)}</ul></div>'
+    )
+
+
+def show_glance_overview(per_card: list[tuple[str, list[dict]]]) -> None:
+    names = [row["name"] for row in per_card[0][1]]
+    items = []
+    for name in names:
+        holders = [label for label, rows in per_card for row in rows if row["name"] == name and row["has"]]
+        if not holders:
+            text, kind = "none of your cards", "no"
+        elif len(holders) == len(per_card):
+            text, kind = "all your cards", "yes"
+        else:
+            text, kind = ", ".join(holders), "yes"
+        mark = "✓" if kind == "yes" else "✗"
+        items.append(
+            f'<li class="glance-{kind}"><span class="glance-mark">{mark}</span>'
+            f'<span class="glance-name">{escape(name)}</span>'
+            f'<span class="glance-detail">{escape(text)}</span></li>'
+        )
+    st.html(f'<div class="glance glance-overview"><ul class="glance-list">{"".join(items)}</ul></div>')
 
 
 def tab_ask(retriever: PolicyRetriever, owned_cards: list[tuple[str, str]]) -> None:
     section(
         "Ask about a purchase",
-        "Type what you want to buy. The answer is a quote from the uploaded guide. "
-        "A next-purchase discount shows only when a guide page states one.",
+        "Type what you want to buy. Each line below comes from that card's own guide.",
     )
     prompt = st.text_area(
         "What do you want to buy",
         value="i want to buy a sony tv 65 inches from xyz store",
         height=80,
+        key="ask_prompt",
     )
     options = ["All my cards"] + [card_label(issuer, name) for issuer, name in owned_cards]
     choice = st.selectbox("Card", options)
@@ -289,6 +331,9 @@ def tab_ask(retriever: PolicyRetriever, owned_cards: list[tuple[str, str]]) -> N
     else:
         issuer, card_name = parse_card_label(choice, owned_cards)
         result = lookup_purchase(prompt, retriever, issuer=issuer, card_name=card_name)
+    if not result.get("relevant", True):
+        st.warning(result.get("message") or "Name an item to buy before looking up a policy.")
+        return
     parsed = result["parsed"]
     bits = [parsed["item"] or "that purchase"]
     if parsed.get("size") and parsed["size"] not in bits[0]:
@@ -301,23 +346,141 @@ def tab_ask(retriever: PolicyRetriever, owned_cards: list[tuple[str, str]]) -> N
         st.warning(note)
     if parsed["merchant"]:
         st.caption(f"{parsed['merchant']} may have its own return window. That store policy is not in these guides.")
-    show_guide_group(
-        "Purchase protection",
-        result["purchase_protection"],
-        "No uploaded page states purchase protection for this card.",
+    trip_hits = result.get("trip_delay") or [
+        hit for hit in result["other_pages"] if hit.get("benefit_type") == "trip_delay_insurance"
+    ]
+    if parsed.get("category") == "common_carrier_travel" or trip_hits:
+        show_guide_group(
+            "Trip delay",
+            trip_hits,
+            "No uploaded page states trip delay coverage for this card.",
+        )
+    if parsed.get("category") != "common_carrier_travel":
+        show_guide_group(
+            "Purchase protection",
+            result["purchase_protection"],
+            "No uploaded page states purchase protection for this card.",
+        )
+        return_hits = list(result["return_protection"]) + list(result.get("return_protection_context") or [])
+        show_guide_group(
+            "Return protection",
+            return_hits,
+            "No uploaded page states return protection for this card.",
+        )
+        next_hits = list(result["next_purchase_offer"]) + list(result.get("next_purchase_context") or [])
+        show_guide_group(
+            "Next purchase",
+            next_hits,
+            "None of the uploaded guides state a discount on the next purchase.",
+        )
+    other = [
+        hit
+        for hit in result["other_pages"]
+        if hit.get("benefit_type") != "trip_delay_insurance"
+    ]
+    if other:
+        show_guide_group("Related guide pages", other, "")
+
+
+def show_recommendation(word: str, detail: str) -> None:
+    st.html(
+        f"""
+        <div class="stamp">
+          <p class="stamp-word">{escape(word)}</p>
+          <p class="stamp-detail">{escape(detail)}</p>
+        </div>
+        """,
+        width="content",
     )
-    show_guide_group(
-        "Return protection",
-        result["return_protection"],
-        "No uploaded page states return protection for this card.",
+
+
+def tab_compare(
+    retriever: PolicyRetriever,
+    owned_cards: list[tuple[str, str]],
+    benefits: list[dict],
+) -> None:
+    section(
+        "Compare my cards",
+        "Type a purchase you have not made yet. The cards on this account are ranked "
+        "by purchase protection, return protection, and a later-purchase discount "
+        "only when a guide page states one.",
     )
-    show_guide_group(
-        "Next purchase",
-        result["next_purchase_offer"],
-        "None of the uploaded guides state a discount on the next purchase.",
+    if not owned_cards:
+        st.warning("Add a card to this account before comparing.")
+        return
+    prompt = st.text_area(
+        "What do you want to buy",
+        value="i want to buy a sony tv 65 inches from xyz store",
+        height=80,
+        key="compare_prompt",
     )
-    if result["other_pages"]:
-        show_guide_group("Other matching pages", result["other_pages"], "")
+    price_text = st.text_input(
+        "Price in dollars, if you know it",
+        placeholder="200",
+        key="compare_price",
+    )
+    st.caption("A price here overrides a dollar amount written in the sentence. Leave it blank to compare the caps on their own.")
+    if not st.button("Compare cards", type="primary"):
+        return
+    if not prompt.strip():
+        st.warning("Type a purchase first.")
+        return
+    amount = None
+    if price_text.strip():
+        cleaned = price_text.strip().replace("$", "").replace(",", "")
+        try:
+            amount = float(cleaned)
+        except ValueError:
+            st.warning("Enter the price as a number, or leave it blank.")
+            return
+        if amount <= 0:
+            st.warning("Enter a price above zero, or leave it blank.")
+            return
+    result = compare_cards(prompt, owned_cards, benefits, retriever, amount=amount)
+    if result["headline"] == "Not a purchase":
+        st.warning(result["detail"])
+        return
+    parsed = result["parsed"]
+    bits = [parsed["item"] or "that purchase"]
+    if parsed.get("size") and parsed["size"] not in bits[0]:
+        bits.append(parsed["size"])
+    if parsed.get("merchant"):
+        bits.append(f"from {parsed['merchant']}")
+    price = result["amount"]
+    price_text_out = f" Price: {money(price)}." if price else ""
+    st.write(f"Read as: {' '.join(bits)}.{price_text_out}")
+    for note in parsed["notes"]:
+        st.warning(note)
+    show_recommendation(result["headline"], result["detail"])
+    show_facts(result["because"])
+    winner_labels = {row["label"] for row in result["winners"]}
+    for row in result["cards"]:
+        title = row["label"]
+        if row["label"] in winner_labels and len(winner_labels) == 1:
+            title = f"{title}. Best match"
+        elif row["label"] in winner_labels:
+            title = f"{title}. Even match"
+        st.html(f'<h2 class="group">{escape(title)}</h2>')
+        guide_facts = []
+        for view in (row["purchase_protection"], row["secondary"]):
+            hit = view.get("quote")
+            if hit and hit.get("facts"):
+                guide_facts.extend(hit["facts"][:3])
+        if guide_facts:
+            show_facts(guide_facts)
+        else:
+            show_facts(row["lines"])
+        quotes = []
+        for view in (row["purchase_protection"], row["secondary"]):
+            hit = view.get("quote")
+            if hit:
+                quotes.append(hit)
+        quotes.extend(row["offers"])
+        if not quotes:
+            continue
+        with st.expander("Guide pages", expanded=row["label"] in winner_labels):
+            for hit in quotes:
+                show_guide_hit(hit)
 
 
 def purchase_facts(transaction: dict) -> None:
@@ -454,22 +617,31 @@ def rule_lines(benefit: dict) -> list[str]:
     ]
 
 
-def tab_rules(benefits: list[dict]) -> None:
+def tab_rules(benefits: list[dict], retriever: PolicyRetriever) -> None:
     section(
         "Benefit rules",
-        "The numbers behind each yes or no. They come from the issuer guides, "
-        "not from the sample purchases.",
+        "Each entry quotes the uploaded guide for that card. "
+        "A benefit appears here only when a guide page states it.",
     )
     issuers = ["All"] + sorted({benefit["issuer"] for benefit in benefits})
     issuer = st.selectbox("Issuer", issuers, key="rule_issuer")
     shown = [benefit for benefit in benefits if issuer == "All" or benefit["issuer"] == issuer]
+    seen: set[tuple[str, str, str]] = set()
     for benefit in shown:
+        key = (benefit["issuer"], benefit["card_name"], benefit["benefit_type"])
+        if key in seen:
+            continue
+        seen.add(key)
         title = f"{benefit['issuer']} {benefit['card_name']}: {readable(benefit['benefit_type'])}"
+        pages = guide_benefit_pages(retriever, benefit["issuer"], benefit["card_name"], benefit["benefit_type"])
         with st.expander(title, expanded=issuer != "All"):
-            show_facts(rule_lines(benefit))
-            source = benefit["source"]
-            st.html(f'<p class="citation">{external_link(source["url"], source["document_title"])}</p>')
-            st.caption(source["retrieved_note"])
+            if not pages:
+                st.html(
+                    '<p class="empty">The uploaded guide for this card does not state this benefit.</p>'
+                )
+                continue
+            for hit in pages:
+                show_guide_hit(hit)
 
 
 def tab_search(retriever: PolicyRetriever) -> None:
@@ -477,7 +649,7 @@ def tab_search(retriever: PolicyRetriever) -> None:
         "Search the guides",
         "Look up pages in the downloaded PDFs. This does not decide a claim.",
     )
-    query = st.text_input("Question", value="What does purchase protection cover and exclude?")
+    query = st.text_input("Question", value="What does purchase protection cover and exclude?", key="guide_query")
     issuers = ["Any"] + sorted({chunk["issuer"] for chunk in retriever.chunks})
     benefit_types = ["Any", "purchase_protection", "return_protection", "trip_delay_insurance"]
     filters = st.columns(3)
@@ -487,10 +659,27 @@ def tab_search(retriever: PolicyRetriever) -> None:
     if st.button("Search guides"):
         hits = retriever.search(
             query,
-            top_k=top_k,
+            top_k=max(top_k * 3, 8),
             issuer=None if issuer == "Any" else issuer,
             benefit_type=None if benefit_type == "Any" else benefit_type,
         )
+        words = [
+            word
+            for word in re.findall(r"[a-z0-9]+", query.lower())
+            if len(word) > 2 and word not in {"the", "and", "for", "what", "does", "with", "from"}
+        ]
+        hits = [
+            hit
+            for hit in hits
+            if hit["score"] >= 0.02
+            and (
+                not words
+                or any(
+                    word in (hit["text"] + " " + hit["benefit_type"].replace("_", " ")).lower()
+                    for word in words
+                )
+            )
+        ][:top_k]
         if not hits:
             st.warning("No matching page was found.")
             return
@@ -500,7 +689,7 @@ def tab_search(retriever: PolicyRetriever) -> None:
                 st.html(f'<p class="passage">{escape(hit["text"][:1200])}</p>')
                 label = f"{hit['document_title']}, page {hit['page']}"
                 st.html(
-                    f'<p class="citation">{external_link(f"{hit["source_url"]}#page={hit["page"]}", label)}</p>'
+                    f'<p class="citation">{external_link(hit["source_url"] + "#page=" + str(hit["page"]), label)}</p>'
                 )
 
 
@@ -806,10 +995,11 @@ def main() -> None:
         return
     topbar(user)
     owned = [(card["issuer"], card["card_name"]) for card in user["cards"]]
-    history, ask, check, claim, purchases, rules, search, guides = st.tabs(
+    history, ask, compare, check, claim, purchases, rules, search, guides = st.tabs(
         [
             "My purchases",
             "Ask about a purchase",
+            "Compare my cards",
             "Check a purchase",
             "File a claim",
             "Sample purchases",
@@ -822,6 +1012,8 @@ def main() -> None:
         tab_history(user)
     with ask:
         tab_ask(retriever, owned)
+    with compare:
+        tab_compare(retriever, owned, benefits)
     with check:
         tab_check(transactions, benefits)
     with claim:
@@ -829,7 +1021,7 @@ def main() -> None:
     with purchases:
         tab_purchases(transactions)
     with rules:
-        tab_rules(benefits)
+        tab_rules(benefits, retriever)
     with search:
         tab_search(retriever)
     with guides:
